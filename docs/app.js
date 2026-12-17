@@ -8,7 +8,91 @@ let week=thisWeek,view=0,data,dirty=false,request=0
 const date=n=>new Date((week+n)*day).toISOString().slice(0,10)
 const range=n=>date(n).replaceAll('-','.')+' – '+date(n+4).slice(5).replace('-','.')
 const btn=(id,title,style='')=>'<button id="'+id+'" class="'+style+'">'+title+'</button>'
+let room=null, profiles=new Map(), active=null, owner=null
+function avatar(person,online){
+ const el=document.createElement('span')
+ el.className='avatar'+(online?' online':'')
+ el.title=person.name
+ el.textContent=Array.from(person.name.trim())[0]||'?'
+ if(/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com\//i.test(person.photo)){
+  const img=new Image()
+  img.alt=''
+  img.referrerPolicy='no-referrer'
+  img.onerror=()=>img.remove()
+  img.src=person.photo
+  el.append(img)
+ }
+ return el
+}
+function drawPeople(){
+ const box=document.querySelector('#people')
+ if(!box||!data)return
+ const me=profiles.get(data.me)||data.rows.find(r=>r.id===data.me)
+ document.querySelector('#myPhoto').replaceChildren(avatar(me,!!active?.has(data.me)))
+ if(!active){
+  box.textContent=owner?'접속 확인 중…':'접속 정보 없음'
+  return
+ }
+ const others=[...active].filter(id=>id!==data.me&&profiles.has(id)).map(id=>profiles.get(id))
+ const count=others.length+Number(active.has(data.me))
+ const label=document.createElement('summary')
+ label.textContent='현재 접속 '+count+'명'
+ const list=document.createElement('div')
+ list.className='people-list'
+ for(const p of others.slice(0,5))label.append(avatar(p,true))
+ if(others.length>5)label.append(' +'+(others.length-5))
+ for(const p of active.has(data.me)?[me,...others]:others){
+  const row=document.createElement('div')
+  row.append(avatar(p,true),p.name+(p.id===data.me?' (나)':''))
+  list.append(row)
+ }
+ box.replaceChildren(label,list)
+}
+function leaveRoom(){
+ const old=room
+ room=owner=active=null
+ profiles.clear()
+ if(old)db.removeChannel(old)
+}
+async function watchPeople(){
+ if(owner===data.me)return
+ leaveRoom()
+ const id=owner=data.me
+ async function refresh(){
+  const result=await db.rpc('wwr_profiles')
+  if(owner!==id||result.error)return
+  profiles=new Map(result.data.map(p=>[p.id,p]))
+  drawPeople()
+ }
+ drawPeople()
+ await refresh()
+ const {data:{session}}=await db.auth.getSession()
+ if(owner!==id||session?.user.id!==id)return
+ await db.realtime.setAuth(session.access_token)
+ if(owner!==id)return
+ const channel=room=db.channel('wwr-online',{config:{private:true,presence:{key:id}}})
+ channel.on('presence',{event:'sync'},()=>{
+  if(room!==channel)return
+  active=new Set(Object.keys(channel.presenceState()))
+  drawPeople()
+  if([...active].some(key=>!profiles.has(key)))refresh()
+ }).subscribe(async status=>{
+  if(room!==channel)return
+  if(status==='SUBSCRIBED'){
+   if(await channel.track({online:true})==='ok')return
+  }
+  if(room!==channel)return
+  active=null
+  drawPeople()
+  document.querySelector('#people').textContent='접속 정보 없음'
+ })
+}
+document.addEventListener('click',e=>{
+ const box=document.querySelector('#people')
+ if(box&&!box.contains(e.target))box.open=false
+})
 function login(message='',signed=false){
+ leaveRoom()
  data=null
  main.innerHTML=`<section class="login">
  <svg width="200" height="140" viewBox="0 0 200 140" aria-hidden="true">
@@ -38,6 +122,7 @@ async function load(args={}){
  data=result
  dirty=false
  render()
+ watchPeople()
 }
 function render(){
  const members=data.rows.filter(r=>r.approved),saved=members.filter(r=>r.saved),mine=members.find(r=>r.id===data.me)
@@ -53,7 +138,7 @@ function render(){
     <span class="sr-only">${esc(r.name)} ${title} </span><span>복사</span>
    </button></div><pre>${filled?esc(r[k]):'—'}</pre></div>`
  }).join('')
- main.innerHTML=`<header><strong><b>▣</b> 주간업무 보고</strong>${esc(mine.name)} 님 ${data.admin?btn('admin','관리자 페이지',view===2?'active':''):''}${btn('logout','로그아웃')}</header>
+ main.innerHTML=`<header><strong><b>▣</b> 주간업무 보고</strong><details id="people"></details><div class="identity"><span id="myPhoto"></span>${esc(mine.name)} 님</div> ${data.admin?btn('admin','관리자 페이지',view===2?'active':''):''}${btn('logout','로그아웃')}</header>
  <nav>${btn('prev','〈')}<h2>${range(0)}</h2>${btn('next','〉')}${btn('today','이번 주')}</nav>
  ${btn('mine','내 보고서',view===0?'active':'')} ${btn('all','전체 보고서 · '+saved.length,view===1?'active':'')}
  ${view===0?`<section><div class="grid">${fields(draft,true)}</div><footer><small>${carry?'지난주 차주 계획을 불러왔습니다. 수정 후 저장하면 공유됩니다.':mine.saved?'저장 완료 · '+new Date(mine.saved).toLocaleString('ko-KR'):'저장하면 팀 전체에 공유됩니다.'}</small>${btn('save','저장','primary')}</footer></section>`:
@@ -61,6 +146,7 @@ function render(){
  `<section><h2>가입 승인 대기</h2>${data.rows.filter(r=>!r.approved).map(r=>`<div class="row"><span>${esc(r.name)} · ${esc(r.email)}</span>${btn('approve-'+r.id,'승인')}</div>`).join('')||'대기 중인 신청이 없습니다.'}</section>
  <section><h2>제출 ${saved.length}명 · 미제출 ${members.length-saved.length}명</h2>${btn('excel','엑셀 다운로드','primary')}
  ${members.map(r=>`<div class="row"><span>${esc(r.name)} · ${esc(r.email)}</span>${r.saved?'<b>제출</b>':'미제출'}</div>`).join('')}</section>`}`
+ drawPeople()
 }
 main.oninput=()=>{dirty=true;document.querySelector('footer small').textContent='저장되지 않은 변경 사항'}
 window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=true}}
@@ -98,7 +184,7 @@ main.onclick=async e=>{
  }
  if(dirty&&!confirm('저장하지 않은 내용을 버리고 이동할까요?'))return
  dirty=false
- if(id==='logout'){await db.auth.signOut({scope:'local'});location.replace(location.pathname);return}
+ if(id==='logout'){leaveRoom();await db.auth.signOut({scope:'local'});location.replace(location.pathname);return}
  if(id==='excel'){
  const rows=[['주 시작일','이름','이메일','상태','금주 업무','차주 계획'],...data.rows.filter(r=>r.approved).map(r=>[date(0),r.name,r.email,r.saved?'제출':'미제출',r.work,r.plan])]
  return writeXlsxFile(rows.map(row=>row.map(value=>({type:String,value:value||'',wrap:true}))),{columns:[16,18,32,12,55,55].map(width=>({width})),fileName:'주간보고-'+date(0)+'.xlsx'})

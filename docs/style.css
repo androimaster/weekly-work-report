@@ -19,3 +19,18 @@ textarea{min-height:310px;resize:vertical;outline-color:#2563eb}
 .copy{color:#1958d8;padding:7px 12px;font-size:13px;background:#f5f8ff}
 .copy:disabled{opacity:.45;cursor:default}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.identity,#myPhoto,#people summary,.people-list>div{display:flex;align-items:center;gap:8px}
+.identity{font-weight:600;overflow-wrap:anywhere}
+.avatar{position:relative;display:inline-grid;place-items:center;flex:none;width:28px;height:28px;background:#dae8ff;color:#1747a9;border-radius:50%;font:600 13px system-ui;box-shadow:0 0 0 2px #f4f7fc}
+.avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.avatar.online:after{content:'';position:absolute;right:-1px;bottom:0;width:8px;height:8px;border-radius:50%;background:#18b477;border:2px solid white}
+#myPhoto .avatar{width:36px;height:36px;font-size:16px}
+#people{position:relative;color:#506585;font-size:13px;padding-right:16px;border-right:1px solid #ccd8eb;margin-right:5px}
+#people summary{cursor:pointer;min-height:38px;gap:0}
+#people summary::-webkit-details-marker{display:none}
+#people summary .avatar{margin-left:-5px}
+#people summary .avatar:first-child{margin-left:10px}
+#people summary .avatar:hover{z-index:1}
+.people-list{position:absolute;z-index:3;top:100%;right:0;background:white;border:1px solid #dde5f2;border-radius:14px;padding:10px 16px;box-shadow:0 10px 28px #1628491a;width:min(240px,88vw);max-height:50vh;overflow:auto;overflow-wrap:anywhere}
+.people-list>div{padding:6px 0}
+@media(max-width:680px){#people{width:100%;border:0;order:2}.people-list{left:0}.identity{margin-right:auto}}

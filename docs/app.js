@@ -41,12 +41,14 @@ async function load(args={}){
 }
 function render(){
  const members=data.rows.filter(r=>r.approved),saved=members.filter(r=>r.saved),mine=members.find(r=>r.id===data.me)
+ const carry=view===0 && !mine.work?.trim() && data.previous_plan?.trim()
+ const draft=carry ? {...mine,work:data.previous_plan} : mine
  const fields=(r,edit)=>['work','plan'].map((k,i)=>`<label>${i?'차주 계획':'금주 업무'} · ${range(i*7)}
  ${edit?`<textarea id="${k}" maxlength="30000" placeholder="${i?'다음 주에 진행할':'이번 주에 진행한'} 업무를 입력하세요.">${esc(r[k])}</textarea>`:`<pre>${esc(r[k])||'—'}</pre>`}</label>`).join('')
  main.innerHTML=`<header><strong><b>▣</b> 주간업무 보고</strong>${esc(mine.name)} 님 ${data.admin?btn('admin','관리자 페이지',view===2?'active':''):''}${btn('logout','로그아웃')}</header>
  <nav>${btn('prev','〈')}<h2>${range(0)}</h2>${btn('next','〉')}${btn('today','이번 주')}</nav>
  ${btn('mine','내 보고서',view===0?'active':'')} ${btn('all','전체 보고서 · '+saved.length,view===1?'active':'')}
- ${view===0?`<section><div class="grid">${fields(mine,true)}</div><footer><small>${mine.saved?'저장 완료 · '+new Date(mine.saved).toLocaleString('ko-KR'):'저장하면 팀 전체에 공유됩니다.'}</small>${btn('save','저장','primary')}</footer></section>`:
+ ${view===0?`<section><div class="grid">${fields(draft,true)}</div><footer><small>${carry?'지난주 차주 계획을 불러왔습니다. 수정 후 저장하면 공유됩니다.':mine.saved?'저장 완료 · '+new Date(mine.saved).toLocaleString('ko-KR'):'저장하면 팀 전체에 공유됩니다.'}</small>${btn('save','저장','primary')}</footer></section>`:
  view===1?saved.map(r=>`<article><h2>${esc(r.name)}</h2><div class="grid">${fields(r,false)}</div></article>`).join('')||'<section>이번 주에 저장된 보고서가 없습니다.</section>':
  `<section><h2>가입 승인 대기</h2>${data.rows.filter(r=>!r.approved).map(r=>`<div class="row"><span>${esc(r.name)} · ${esc(r.email)}</span>${btn('approve-'+r.id,'승인')}</div>`).join('')||'대기 중인 신청이 없습니다.'}</section>
  <section><h2>제출 ${saved.length}명 · 미제출 ${members.length-saved.length}명</h2>${btn('excel','엑셀 다운로드','primary')}

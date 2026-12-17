@@ -38,7 +38,9 @@ begin
  insert into public.wwr_reports values(uid,week_start,work,plan,now())
  on conflict(author,monday) do update set current_work=work,next_work=plan,updated_at=now();
  end if;
- return jsonb_build_object('me',uid,'admin',admin,'rows',(
+ return jsonb_build_object('me',uid,'admin',admin,
+ 'previous_plan',(select next_work from public.wwr_reports where author=uid and monday=week_start-7),
+ 'rows',(
  select jsonb_agg(jsonb_build_object('id',id,'name',display_name,'email',case when admin then email end,
  'approved',approved,'work',current_work,'plan',next_work,'saved',updated_at) order by display_name,id)
  from public.wwr_members left join public.wwr_reports on author=id and monday=week_start

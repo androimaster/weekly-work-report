@@ -22,7 +22,7 @@ begin
  into mail,uname from auth.users u join auth.identities i on i.user_id=u.id
  where u.id=uid and i.provider='google' and lower(i.identity_data->>'email')=lower(u.email)
  and i.identity_data->>'email_verified'='true' and u.email_confirmed_at is not null
- and auth.jwt()->'app_metadata'->>'provider'='google';
+ and (auth.jwt()->'amr') @> '[{"method":"oauth"}]'::jsonb;
  if mail is null then raise exception 'Google login required'; end if;
  admin:=lower(mail)='androimaster@gmail.com';
  insert into public.wwr_members as m values(uid,mail,uname,admin)

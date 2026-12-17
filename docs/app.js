@@ -22,7 +22,7 @@ function login(message='',signed=false){
  <path d="M23 43h16m-8-8v16M173 60h12m-6-6v12" stroke="#70a6ff" stroke-width="4"/></svg>
  <h1>주간업무 보고</h1><p>${esc(message)||'팀의 한 주를 기록하고 공유하세요.'}</p>
  ${signed?btn('logout','로그아웃'):btn('login','<svg width="19" height="19" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.7" fill="none" stroke="#4285f4" stroke-width="3.8"/><path d="M4 5A8 8 0 0 1 16 5" stroke="#ea4335" fill="none" stroke-width="4"/><path d="M4 5Q0 10 4 15" stroke="#fbbc05" fill="none" stroke-width="4"/><path d="M4 15Q9 21 16 16" stroke="#34a853" fill="none" stroke-width="4"/><path fill="white" d="M11 8L18 3H20V9Z"/><path stroke="#4285f4" stroke-width="3.5" d="M10 10H19"/></svg>Google로 로그인')}
- <small>관리자가 승인한 계정만 이용할 수 있습니다.</small></section>`
+ ${signed?'':'<small>첫 로그인 시 가입 승인을 신청합니다. 신청자 이메일은 Formspree를 통해 관리자에게 전달됩니다.</small>'}</section>`
 }
 async function load(args={}){
  const seq=++request
@@ -32,9 +32,9 @@ async function load(args={}){
  main.inert=false
  if(error){
  if(args.work!==undefined)return alert('저장하지 못했습니다. 연결과 로그인 상태를 확인하세요.')
- return login('보고서를 불러올 수 없습니다. 다시 로그인해 주세요.',true)
+ return login('보고서를 불러올 수 없습니다. 로그아웃 후 Google 계정으로 다시 로그인해 주세요.',true)
  }
- if(result.pending)return login('가입 신청이 완료되었습니다. 관리자 승인 후 다시 접속해 주세요.',true)
+ if(result.pending)return login('가입 신청이 완료되었습니다. 관리자 승인 후 새로고침해 주세요.',true)
  data=result
  dirty=false
  render()

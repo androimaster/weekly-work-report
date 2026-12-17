@@ -15,3 +15,7 @@ label{font-weight:700}textarea,pre{display:block;width:100%;border-radius:12px;p
 textarea{min-height:310px;resize:vertical;outline-color:#2563eb}
 .row{padding:15px 0;border-bottom:1px solid #edf1fa;overflow-wrap:anywhere}.row span{flex:1}
 @media(max-width:680px){.grid{grid-template-columns:1fr}main,article,section{padding:15px}strong{width:100%}button{padding:9px}textarea{min-height:180px}.login{padding:34px 20px}h2{font-size:16px}}
+.field-title{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.copy{color:#1958d8;padding:7px 12px;font-size:13px;background:#f5f8ff}
+.copy:disabled{opacity:.45;cursor:default}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

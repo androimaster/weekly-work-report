@@ -43,8 +43,16 @@ function render(){
  const members=data.rows.filter(r=>r.approved),saved=members.filter(r=>r.saved),mine=members.find(r=>r.id===data.me)
  const carry=view===0 && !mine.work?.trim() && data.previous_plan?.trim()
  const draft=carry ? {...mine,work:data.previous_plan} : mine
- const fields=(r,edit)=>['work','plan'].map((k,i)=>`<label>${i?'차주 계획':'금주 업무'} · ${range(i*7)}
- ${edit?`<textarea id="${k}" maxlength="30000" placeholder="${i?'다음 주에 진행할':'이번 주에 진행한'} 업무를 입력하세요.">${esc(r[k])}</textarea>`:`<pre>${esc(r[k])||'—'}</pre>`}</label>`).join('')
+ const fields=(r,edit)=>['work','plan'].map((k,i)=>{
+  const title=i?'차주 계획':'금주 업무'
+  const heading=title+' · '+range(i*7)
+  if(edit)return `<label>${heading}<textarea id="${k}" maxlength="30000" placeholder="${i?'다음 주에 진행할':'이번 주에 진행한'} 업무를 입력하세요.">${esc(r[k])}</textarea></label>`
+  const filled=r[k]?.trim()
+  return `<div><div class="field-title"><b>${heading}</b>
+   <button class="copy" data-author="${r.id}" data-field="${k}" aria-live="polite" ${filled?'':'disabled'}>
+    <span class="sr-only">${esc(r.name)} ${title} </span><span>복사</span>
+   </button></div><pre>${filled?esc(r[k]):'—'}</pre></div>`
+ }).join('')
  main.innerHTML=`<header><strong><b>▣</b> 주간업무 보고</strong>${esc(mine.name)} 님 ${data.admin?btn('admin','관리자 페이지',view===2?'active':''):''}${btn('logout','로그아웃')}</header>
  <nav>${btn('prev','〈')}<h2>${range(0)}</h2>${btn('next','〉')}${btn('today','이번 주')}</nav>
  ${btn('mine','내 보고서',view===0?'active':'')} ${btn('all','전체 보고서 · '+saved.length,view===1?'active':'')}
@@ -57,7 +65,26 @@ function render(){
 main.oninput=()=>{dirty=true;document.querySelector('footer small').textContent='저장되지 않은 변경 사항'}
 window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=true}}
 main.onclick=async e=>{
- const id=e.target.closest('button')?.id
+ const button=e.target.closest('button')
+ if(button?.matches('.copy')){
+  const {author,field}=button.dataset
+  const value=data.rows.find(row=>row.id===author)?.[field]
+  if(!value?.trim())return
+  const status=button.lastElementChild
+  clearTimeout(button.resetTimer)
+  try{
+   await navigator.clipboard.writeText(value)
+   status.textContent='복사 완료'
+   button.resetTimer=setTimeout(()=>status.textContent='복사',1800)
+  }catch{
+   status.textContent='복사'
+   const body=button.parentElement.nextElementSibling
+   window.getSelection().selectAllChildren(body)
+   status.textContent='직접 복사해 주세요'
+  }
+  return
+ }
+ const id=button?.id
  if(!id)return
  if(id==='login'){
  const {error}=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}})

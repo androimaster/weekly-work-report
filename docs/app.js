@@ -1,0 +1,85 @@
+const db=supabase.createClient('https://opwwsrpsqiojghaxjqmr.supabase.co','sb_publishable_2nIdKWLGCKN9hVzJBLGUUQ_PdORzUKW',{auth:{flowType:'pkce',storageKey:'weekly-report-auth'}})
+const main=document.querySelector('main')
+const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const day=86400000
+const today=Math.floor((Date.now()+9*3600000)/day)
+const thisWeek=today-(today+3)%7
+let week=thisWeek,view=0,data,dirty=false,request=0
+const date=n=>new Date((week+n)*day).toISOString().slice(0,10)
+const range=n=>date(n).replaceAll('-','.')+' – '+date(n+4).slice(5).replace('-','.')
+const btn=(id,title,style='')=>'<button id="'+id+'" class="'+style+'">'+title+'</button>'
+function login(message='',signed=false){
+ data=null
+ main.innerHTML=`<section class="login">
+ <svg width="200" height="140" viewBox="0 0 200 140" aria-hidden="true">
+ <ellipse cx="100" cy="119" rx="74" ry="9" fill="#edf3ff"/>
+ <g transform="rotate(-12 91 75)"><rect x="42" y="24" width="105" height="91" rx="13" fill="#99bcff"/></g>
+ <rect x="54" y="20" width="108" height="98" rx="14" fill="#255feb"/>
+ <path d="M59 50H157V104Q157 113 148 113H68Q59 113 59 104Z" fill="white"/>
+ <path stroke="#143686" stroke-width="8" stroke-linecap="round" d="M80 14v17m55-17v17"/>
+ <path stroke="#c4d9ff" stroke-width="8" stroke-linecap="round" d="M78 68h58M78 84h29M78 99h21"/>
+ <circle cx="148" cy="97" r="25" fill="#1646bf"/><path d="M137 97l8 8 15-17" stroke="white" stroke-width="5" fill="none" stroke-linecap="round"/>
+ <path d="M23 43h16m-8-8v16M173 60h12m-6-6v12" stroke="#70a6ff" stroke-width="4"/></svg>
+ <h1>주간업무 보고</h1><p>${esc(message)||'팀의 한 주를 기록하고 공유하세요.'}</p>
+ ${signed?btn('logout','로그아웃'):btn('login','<svg width="19" height="19" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.7" fill="none" stroke="#4285f4" stroke-width="3.8"/><path d="M4 5A8 8 0 0 1 16 5" stroke="#ea4335" fill="none" stroke-width="4"/><path d="M4 5Q0 10 4 15" stroke="#fbbc05" fill="none" stroke-width="4"/><path d="M4 15Q9 21 16 16" stroke="#34a853" fill="none" stroke-width="4"/><path fill="white" d="M11 8L18 3H20V9Z"/><path stroke="#4285f4" stroke-width="3.5" d="M10 10H19"/></svg>Google로 로그인')}
+ <small>관리자가 승인한 계정만 이용할 수 있습니다.</small></section>`
+}
+async function load(args={}){
+ const seq=++request
+ main.inert=true
+ const {data:result,error}=await db.rpc('wwr_week',{week_start:date(0),...args})
+ if(seq!==request)return
+ main.inert=false
+ if(error){
+ if(args.work!==undefined)return alert('저장하지 못했습니다. 연결과 로그인 상태를 확인하세요.')
+ return login('보고서를 불러올 수 없습니다. 다시 로그인해 주세요.',true)
+ }
+ if(result.pending)return login('가입 신청이 완료되었습니다. 관리자 승인 후 다시 접속해 주세요.',true)
+ data=result
+ dirty=false
+ render()
+}
+function render(){
+ const members=data.rows.filter(r=>r.approved),saved=members.filter(r=>r.saved),mine=members.find(r=>r.id===data.me)
+ const fields=(r,edit)=>['work','plan'].map((k,i)=>`<label>${i?'차주 계획':'금주 업무'} · ${range(i*7)}
+ ${edit?`<textarea id="${k}" maxlength="30000" placeholder="${i?'다음 주에 진행할':'이번 주에 진행한'} 업무를 입력하세요.">${esc(r[k])}</textarea>`:`<pre>${esc(r[k])||'—'}</pre>`}</label>`).join('')
+ main.innerHTML=`<header><strong><b>▣</b> 주간업무 보고</strong>${esc(mine.name)} 님 ${data.admin?btn('admin','관리자 페이지',view===2?'active':''):''}${btn('logout','로그아웃')}</header>
+ <nav>${btn('prev','〈')}<h2>${range(0)}</h2>${btn('next','〉')}${btn('today','이번 주')}</nav>
+ ${btn('mine','내 보고서',view===0?'active':'')} ${btn('all','전체 보고서 · '+saved.length,view===1?'active':'')}
+ ${view===0?`<section><div class="grid">${fields(mine,true)}</div><footer><small>${mine.saved?'저장 완료 · '+new Date(mine.saved).toLocaleString('ko-KR'):'저장하면 팀 전체에 공유됩니다.'}</small>${btn('save','저장','primary')}</footer></section>`:
+ view===1?saved.map(r=>`<article><h2>${esc(r.name)}</h2><div class="grid">${fields(r,false)}</div></article>`).join('')||'<section>이번 주에 저장된 보고서가 없습니다.</section>':
+ `<section><h2>가입 승인 대기</h2>${data.rows.filter(r=>!r.approved).map(r=>`<div class="row"><span>${esc(r.name)} · ${esc(r.email)}</span>${btn('approve-'+r.id,'승인')}</div>`).join('')||'대기 중인 신청이 없습니다.'}</section>
+ <section><h2>제출 ${saved.length}명 · 미제출 ${members.length-saved.length}명</h2>${btn('excel','엑셀 다운로드','primary')}
+ ${members.map(r=>`<div class="row"><span>${esc(r.name)} · ${esc(r.email)}</span>${r.saved?'<b>제출</b>':'미제출'}</div>`).join('')}</section>`}`
+}
+main.oninput=()=>{dirty=true;document.querySelector('footer small').textContent='저장되지 않은 변경 사항'}
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=true}}
+main.onclick=async e=>{
+ const id=e.target.closest('button')?.id
+ if(!id)return
+ if(id==='login'){
+ const {error}=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}})
+ if(error)login('로그인을 시작할 수 없습니다.')
+ return
+ }
+ if(id==='save'){
+ const work=document.querySelector('#work').value,plan=document.querySelector('#plan').value
+ if(!(work+plan).trim())return alert('업무 내용을 입력해 주세요.')
+ return load({work,plan})
+ }
+ if(dirty&&!confirm('저장하지 않은 내용을 버리고 이동할까요?'))return
+ dirty=false
+ if(id==='logout'){await db.auth.signOut({scope:'local'});location.replace(location.pathname);return}
+ if(id==='excel'){
+ const rows=[['주 시작일','이름','이메일','상태','금주 업무','차주 계획'],...data.rows.filter(r=>r.approved).map(r=>[date(0),r.name,r.email,r.saved?'제출':'미제출',r.work,r.plan])]
+ return writeXlsxFile(rows.map(row=>row.map(value=>({type:String,value:value||'',wrap:true}))),{columns:[16,18,32,12,55,55].map(width=>({width})),fileName:'주간보고-'+date(0)+'.xlsx'})
+ }
+ if(id.startsWith('approve-'))return load({approve_id:id.slice(8)})
+ if(id==='prev')week-=7
+ if(id==='next')week+=7
+ if(id==='today')week=thisWeek
+ view=({mine:0,all:1,admin:2})[id]??view
+ await load()
+}
+db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){request++;main.inert=false;login()}})
+db.auth.getSession().then(({data:{session}})=>session?load():login(location.search.includes('error')?'Google 로그인을 완료하지 못했습니다.':''))

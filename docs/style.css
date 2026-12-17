@@ -34,3 +34,14 @@ textarea{min-height:310px;resize:vertical;outline-color:#2563eb}
 .people-list{position:absolute;z-index:3;top:100%;right:0;background:white;border:1px solid #dde5f2;border-radius:14px;padding:10px 16px;box-shadow:0 10px 28px #1628491a;width:min(240px,88vw);max-height:50vh;overflow:auto;overflow-wrap:anywhere}
 .people-list>div{padding:6px 0}
 @media(max-width:680px){#people{width:100%;border:0;order:2}.people-list{left:0}.identity{margin-right:auto}}
+.menus{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.permissions p{font-size:14px;margin:12px 0}
+.userline{display:grid;grid-template-columns:minmax(0,1fr) 60px 100px;align-items:center;text-align:center;gap:12px;padding:15px 8px;border-bottom:1px solid #e5ebf6}
+.userline>:first-child{text-align:left;overflow-wrap:anywhere;font-weight:600}
+.userline div small{display:block;font-weight:400}
+.headings{background:#f5f8fd;color:#5b6e89;font-size:13px;border-radius:8px}
+.badge{border-radius:20px;padding:4px;background:#edf1f6;color:#52627a;font-size:13px;font-weight:700}
+.badge[data-state="승인"]{color:#087454;background:#e1f7ee}
+.badge[data-state="요청"]{color:#915600;background:#fff1ce}
+.cancel{color:#bb3140;border-color:#f3c8cd}
+@media(max-width:560px){.userline{grid-template-columns:minmax(0,1fr) 42px 76px;gap:6px;padding:12px 0}.userline button{padding:9px 3px}.userline small{font-size:12px}}

@@ -115,15 +115,48 @@ async function load(args={}){
  if(seq!==request)return
  main.inert=false
  if(error){
+ if(args.approve_id||args.revoke_id){
+  alert('권한을 변경하지 못했습니다. 사용자 목록을 다시 확인해 주세요.')
+  return load()
+ }
  if(args.work!==undefined)return alert('저장하지 못했습니다. 연결과 로그인 상태를 확인하세요.')
  return login('보고서를 불러올 수 없습니다. 로그아웃 후 Google 계정으로 다시 로그인해 주세요.',true)
  }
- if(result.pending)return login('가입 신청이 완료되었습니다. 관리자 승인 후 새로고침해 주세요.',true)
+ if(result.pending){dirty=false;return login(result.waiting?waitingText:'가입 신청이 완료되었습니다. 관리자 승인 후 새로고침해 주세요.',true)}
  data=result
+ if(!data.admin&&view>=2)view=0
  dirty=false
  render()
  watchPeople()
 }
+function permissions(){
+ const status=r=>r.approved?'승인':r.waiting?'대기':'요청'
+ const order=['요청','승인','대기']
+ const users=[...data.rows].sort((a,b)=>order.indexOf(status(a))-order.indexOf(status(b)))
+ return `<section class="permissions"><h2>사용자 권한 관리</h2>
+ <p>${order.map(s=>s+' '+users.filter(r=>status(r)===s).length+'명').join(' · ')}</p>
+ <div class="userline headings"><span>이름 / 이메일</span><span>상태</span><span>권한 변경</span></div>
+ ${users.map(r=>`<div class="userline">
+ <div>${esc(r.name)}<small>${esc(r.email)}</small></div>
+ <span class="badge" data-state="${status(r)}">${status(r)}</span>
+ ${r.id===data.me?'<small>관리자 (본인)</small>':r.approved?btn('revoke-'+r.id,'승인취소','cancel'):btn('approve-'+r.id,'승인처리','primary')}
+ </div>`).join('')}
+ <p>승인을 취소하면 대기 상태가 되며, 기존 보고서는 보존됩니다. 재신청 없이 다시 승인할 수 있습니다.</p></section>`
+}
+const waitingText='현재 대기 상태입니다. 재신청 없이 관리자가 다시 승인할 수 있습니다.'
+async function checkAccess(){
+ if(!data||data.admin||document.hidden||main.inert)return
+ const snapshot=data
+ const {data:allowed,error}=await db.rpc('wwr_can_join')
+ if(!error&&allowed===false&&snapshot===data){
+  request++
+  main.inert=false
+  dirty=false
+  login(waitingText,true)
+ }
+}
+setInterval(checkAccess,30000)
+document.addEventListener('visibilitychange',checkAccess)
 function render(){
  const members=data.rows.filter(r=>r.approved),saved=members.filter(r=>r.saved),mine=members.find(r=>r.id===data.me)
  const carry=view===0 && !mine.work?.trim() && data.previous_plan?.trim()
@@ -138,13 +171,14 @@ function render(){
     <span class="sr-only">${esc(r.name)} ${title} </span><span>복사</span>
    </button></div><pre>${filled?esc(r[k]):'—'}</pre></div>`
  }).join('')
- main.innerHTML=`<header><strong><b>▣</b> 주간업무 보고</strong><details id="people"></details><div class="identity"><span id="myPhoto"></span>${esc(mine.name)} 님</div> ${data.admin?btn('admin','관리자 페이지',view===2?'active':''):''}${btn('logout','로그아웃')}</header>
- <nav>${btn('prev','〈')}<h2>${range(0)}</h2>${btn('next','〉')}${btn('today','이번 주')}</nav>
- ${btn('mine','내 보고서',view===0?'active':'')} ${btn('all','전체 보고서 · '+saved.length,view===1?'active':'')}
+ main.innerHTML=`<header><strong><b>▣</b> 주간업무 보고</strong><details id="people"></details><div class="identity"><span id="myPhoto"></span>${esc(mine.name)} 님</div> ${data.admin?btn('admin','관리자 페이지',view>=2?'active':''):''}${btn('logout','로그아웃')}</header>
+ ${view===3?'':`<nav>${btn('prev','〈')}<h2>${range(0)}</h2>${btn('next','〉')}${btn('today','이번 주')}</nav>`}
+ <div class="menus">${btn('mine','내 보고서',view===0?'active':'')} ${btn('all','전체 보고서 · '+saved.length,view===1?'active':'')}
+ ${data.admin&&view>=2?btn('summary','제출 현황',view===2?'active':'')+btn('users','사용자 권한 관리',view===3?'active':''):''}</div>
  ${view===0?`<section><div class="grid">${fields(draft,true)}</div><footer><small>${carry?'지난주 차주 계획을 불러왔습니다. 수정 후 저장하면 공유됩니다.':mine.saved?'저장 완료 · '+new Date(mine.saved).toLocaleString('ko-KR'):'저장하면 팀 전체에 공유됩니다.'}</small>${btn('save','저장','primary')}</footer></section>`:
  view===1?saved.map(r=>`<article><h2>${esc(r.name)}</h2><div class="grid">${fields(r,false)}</div></article>`).join('')||'<section>이번 주에 저장된 보고서가 없습니다.</section>':
- `<section><h2>가입 승인 대기</h2>${data.rows.filter(r=>!r.approved).map(r=>`<div class="row"><span>${esc(r.name)} · ${esc(r.email)}</span>${btn('approve-'+r.id,'승인')}</div>`).join('')||'대기 중인 신청이 없습니다.'}</section>
- <section><h2>제출 ${saved.length}명 · 미제출 ${members.length-saved.length}명</h2>${btn('excel','엑셀 다운로드','primary')}
+ view===3&&data.admin?permissions():
+ ` <section><h2>제출 ${saved.length}명 · 미제출 ${members.length-saved.length}명</h2>${btn('excel','엑셀 다운로드','primary')}
  ${members.map(r=>`<div class="row"><span>${esc(r.name)} · ${esc(r.email)}</span>${r.saved?'<b>제출</b>':'미제출'}</div>`).join('')}</section>`}`
  drawPeople()
 }
@@ -189,11 +223,23 @@ main.onclick=async e=>{
  const rows=[['주 시작일','이름','이메일','상태','금주 업무','차주 계획'],...data.rows.filter(r=>r.approved).map(r=>[date(0),r.name,r.email,r.saved?'제출':'미제출',r.work,r.plan])]
  return writeXlsxFile(rows.map(row=>row.map(value=>({type:String,value:value||'',wrap:true}))),{columns:[16,18,32,12,55,55].map(width=>({width})),fileName:'주간보고-'+date(0)+'.xlsx'})
  }
- if(id.startsWith('approve-'))return load({approve_id:id.slice(8)})
+ if(data?.admin&&(id.startsWith('approve-')||id.startsWith('revoke-'))){
+  const revoke=id.startsWith('revoke-')
+  const target=data.rows.find(r=>r.id===id.slice(id.indexOf('-')+1))
+  if(!target||target.id===data.me)return
+  const action=revoke?'승인을 취소하고 대기로 전환':'보고서 접근을 승인'
+  if(!confirm(target.name+' ('+target.email+') 님의 '+action+'하시겠습니까?'))return
+  await load(revoke?{revoke_id:target.id}:{approve_id:target.id})
+  if(data?.admin&&revoke){
+   profiles.delete(target.id)
+   drawPeople()
+  }
+  return
+ }
  if(id==='prev')week-=7
  if(id==='next')week+=7
  if(id==='today')week=thisWeek
- view=({mine:0,all:1,admin:2})[id]??view
+ view=({mine:0,all:1,admin:2,summary:2,users:3})[id]??view
  await load()
 }
 db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){request++;main.inert=false;login()}})

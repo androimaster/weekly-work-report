@@ -45,3 +45,11 @@ textarea{min-height:310px;resize:vertical;outline-color:#2563eb}
 .badge[data-state="요청"]{color:#915600;background:#fff1ce}
 .cancel{color:#bb3140;border-color:#f3c8cd}
 @media(max-width:560px){.userline{grid-template-columns:minmax(0,1fr) 42px 76px;gap:6px;padding:12px 0}.userline button{padding:9px 3px}.userline small{font-size:12px}}
+.badge[data-state="차단"]{background:#fee6e6;color:#ac2134}
+.userline{grid-template-columns:minmax(0,1fr) 80px 240px}
+.userline .badge{display:block}
+.actions{display:flex;gap:5px;justify-content:center;flex-wrap:wrap}
+.actions button{padding:9px 12px}
+aside[role=alert]{position:fixed;bottom:15px;left:50%;transform:translateX(-50%);width:min(92%,550px);padding:16px;border-radius:12px;background:#162849;color:white;z-index:10}
+.login p{overflow-wrap:anywhere}
+@media(max-width:680px){.userline{grid-template-columns:minmax(0,1fr) 65px}.userline>:last-child{grid-column:1/-1;justify-self:end}.headings>:last-child{display:none}}

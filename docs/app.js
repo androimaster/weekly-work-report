@@ -115,35 +115,55 @@ async function load(args={}){
  if(seq!==request)return
  main.inert=false
  if(error){
- if(args.approve_id||args.revoke_id){
+ if(args.member_action==='reapply')return alert('요청 결과를 확인하지 못했습니다. 승인 상태를 다시 확인해 주세요.')
+ if(args.approve_id||args.revoke_id||args.member_action){
   alert('권한을 변경하지 못했습니다. 사용자 목록을 다시 확인해 주세요.')
   return load()
  }
  if(args.work!==undefined)return alert('저장하지 못했습니다. 연결과 로그인 상태를 확인하세요.')
  return login('보고서를 불러올 수 없습니다. 로그아웃 후 Google 계정으로 다시 로그인해 주세요.',true)
  }
- if(result.pending){dirty=false;return login(result.waiting?waitingText:'가입 신청이 완료되었습니다. 관리자 승인 후 새로고침해 주세요.',true)}
+ if(result.pending)return pendingScreen(result)
  data=result
  if(!data.admin&&view>=2)view=0
  dirty=false
  render()
  watchPeople()
 }
+function memberActions(r){
+ if(r.id===data.me)return '<small>관리자 (본인)</small>'
+ const action=(key,title,style='')=>btn(key+'-'+r.id,title,style)
+ if(r.blocked)return action('unblock','차단 해제')
+ return '<div class="actions">'+(r.approved?action('revoke','승인취소','cancel'):
+ action('approve','승인처리','primary')+(r.waiting?'':action('reject','거절')))+action('block','차단','cancel')+'</div>'
+}
+function pendingScreen(r){
+ dirty=false
+ data=null
+ leaveRoom()
+ const title=r.blocked?'이용 차단':r.waiting?'이용 대기':r.reapplied?'재승인 요청 완료':'가입 신청 완료'
+ const note=r.blocked?'이용이 제한되었습니다. 관리자에게 문의해 주세요.':r.waiting?
+ '승인이 취소되었거나 요청이 거절되었습니다. 재승인 요청 시 Formspree를 통해 이메일 주소가 관리자에게 전달됩니다.':
+ '관리자가 승인하면 이용할 수 있습니다.'
+ main.innerHTML=`<section class="login"><h1>${title}</h1><p>${esc(r.name)}<br>${esc(r.email)}</p><p>${note}</p>
+ ${r.waiting?btn('reapply','재승인 요청','primary'):''}
+ ${!r.blocked?btn('refresh','승인 상태 확인'):''}${btn('logout','로그아웃')}</section>`
+}
 function permissions(){
- const status=r=>r.approved?'승인':r.waiting?'대기':'요청'
- const order=['요청','승인','대기']
+ const status=r=>r.blocked?'차단':r.approved?'승인':r.waiting?'대기':'요청'
+ const order=['요청','승인','대기','차단']
  const users=[...data.rows].sort((a,b)=>order.indexOf(status(a))-order.indexOf(status(b)))
  return `<section class="permissions"><h2>사용자 권한 관리</h2>
  <p>${order.map(s=>s+' '+users.filter(r=>status(r)===s).length+'명').join(' · ')}</p>
  <div class="userline headings"><span>이름 / 이메일</span><span>상태</span><span>권한 변경</span></div>
  ${users.map(r=>`<div class="userline">
  <div>${esc(r.name)}<small>${esc(r.email)}</small></div>
- <span class="badge" data-state="${status(r)}">${status(r)}</span>
- ${r.id===data.me?'<small>관리자 (본인)</small>':r.approved?btn('revoke-'+r.id,'승인취소','cancel'):btn('approve-'+r.id,'승인처리','primary')}
+ <div><span class="badge" data-state="${status(r)}">${status(r)}</span>
+ ${status(r)==='요청'?'<small>'+(r.reapplied?'재승인':'신규 가입')+'</small>':''}</div>
+ ${memberActions(r)}
  </div>`).join('')}
- <p>승인을 취소하면 대기 상태가 되며, 기존 보고서는 보존됩니다. 재신청 없이 다시 승인할 수 있습니다.</p></section>`
+ <p>승인을 취소하면 대기 상태가 되며, 기존 보고서는 보존됩니다. 거절과 차단 해제 후에도 대기 상태가 됩니다. 차단 중에는 재승인을 요청할 수 없습니다.</p></section>`
 }
-const waitingText='현재 대기 상태입니다. 재신청 없이 관리자가 다시 승인할 수 있습니다.'
 async function checkAccess(){
  if(!data||data.admin||document.hidden||main.inert)return
  const snapshot=data
@@ -152,7 +172,8 @@ async function checkAccess(){
   request++
   main.inert=false
   dirty=false
-  login(waitingText,true)
+  login('권한을 확인하고 있습니다.',true)
+  await load()
  }
 }
 setInterval(checkAccess,30000)
@@ -211,6 +232,8 @@ main.onclick=async e=>{
  if(error)login('로그인을 시작할 수 없습니다.')
  return
  }
+ if(id==='reapply')return load({member_action:'reapply'})
+ if(id==='refresh')return load()
  if(id==='save'){
  const work=document.querySelector('#work').value,plan=document.querySelector('#plan').value
  if(!(work+plan).trim())return alert('업무 내용을 입력해 주세요.')
@@ -223,14 +246,17 @@ main.onclick=async e=>{
  const rows=[['주 시작일','이름','이메일','상태','금주 업무','차주 계획'],...data.rows.filter(r=>r.approved).map(r=>[date(0),r.name,r.email,r.saved?'제출':'미제출',r.work,r.plan])]
  return writeXlsxFile(rows.map(row=>row.map(value=>({type:String,value:value||'',wrap:true}))),{columns:[16,18,32,12,55,55].map(width=>({width})),fileName:'주간보고-'+date(0)+'.xlsx'})
  }
- if(data?.admin&&(id.startsWith('approve-')||id.startsWith('revoke-'))){
-  const revoke=id.startsWith('revoke-')
-  const target=data.rows.find(r=>r.id===id.slice(id.indexOf('-')+1))
+ const key=id.split('-')[0]
+ const prompts={approve:'승인하시겠습니까?',revoke:'승인을 취소하고 대기로 전환하시겠습니까?',reject:'요청을 거절하고 대기로 전환하시겠습니까?',block:'차단하시겠습니까? 재승인 요청도 제한됩니다.',unblock:'차단을 해제하고 대기로 전환하시겠습니까?'}
+ if(data?.admin&&Object.hasOwn(prompts,key)){
+  const target=data.rows.find(r=>r.id===id.slice(key.length+1))
   if(!target||target.id===data.me)return
-  const action=revoke?'승인을 취소하고 대기로 전환':'보고서 접근을 승인'
-  if(!confirm(target.name+' ('+target.email+') 님의 '+action+'하시겠습니까?'))return
-  await load(revoke?{revoke_id:target.id}:{approve_id:target.id})
-  if(data?.admin&&revoke){
+  if(!confirm(target.name+' ('+target.email+') 님의 계정\n'+prompts[key]))return
+  if(expired)return
+  checkIdle()
+  if(expired)return
+  await load(key==='approve'||key==='revoke'?{[key+'_id']:target.id}:{member_action:key,target_id:target.id})
+  if(data?.admin&&['revoke','block'].includes(key)){
    profiles.delete(target.id)
    drawPeople()
   }
@@ -242,5 +268,67 @@ main.onclick=async e=>{
  view=({mine:0,all:1,admin:2,summary:2,users:3})[id]??view
  await load()
 }
-db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){request++;main.inert=false;login()}})
-db.auth.getSession().then(({data:{session}})=>session?load():login(location.search.includes('error')?'Google 로그인을 완료하지 못했습니다.':''))
+const idleLimit=30*60*1000
+let idleKey='',idleTimer,expired=false
+const warning=document.createElement('aside')
+warning.hidden=true
+warning.setAttribute('role','alert')
+warning.textContent='1분 이내 자동 로그아웃됩니다. 작업을 계속하려면 화면을 누르고 작성 중인 내용을 저장해 주세요.'
+document.body.append(warning)
+function stopIdle(){
+ clearTimeout(idleTimer)
+ idleKey=''
+ warning.hidden=true
+}
+function checkIdle(activity=false){
+ if(!idleKey)return
+ clearTimeout(idleTimer)
+ const now=Date.now()
+ const last=Number(localStorage.getItem(idleKey))
+ let remaining=idleLimit-(now-last)
+ if(!Number.isFinite(remaining)||remaining<=0||last>now){
+  expired=true
+  stopIdle()
+  request++
+  dirty=false
+  main.inert=false
+  login('30분 동안 사용하지 않아 로그아웃되었습니다.')
+  db.auth.signOut({scope:'local'}).then(({error})=>{
+   if(error)login('자동 로그아웃을 완료하지 못했습니다. 연결을 확인하고 로그아웃해 주세요.',true)
+  })
+  return
+ }
+ if(activity){
+  localStorage.setItem(idleKey,String(now))
+  remaining=idleLimit
+ }
+ warning.hidden=remaining>60000
+ idleTimer=setTimeout(checkIdle,warning.hidden?remaining-60000:remaining)
+}
+function startIdle(session){
+ const payload=session.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')
+ const sid=JSON.parse(atob(payload)).session_id
+ idleKey='wwr-idle-'+(sid||session.user.id)
+ if(localStorage.getItem(idleKey)===null)localStorage.setItem(idleKey,String(Date.now()))
+ checkIdle()
+}
+for(const type of ['pointerdown','keydown','wheel','touchstart','input']){
+ window.addEventListener(type,event=>{if(event.isTrusted)checkIdle(true)},{capture:true,passive:true})
+}
+window.addEventListener('storage',event=>{if(event.key===idleKey)checkIdle()})
+window.addEventListener('pageshow',()=>checkIdle())
+document.addEventListener('visibilitychange',()=>checkIdle())
+db.auth.onAuthStateChange(event=>{
+ if(event==='SIGNED_OUT'){
+  stopIdle()
+  request++
+  dirty=false
+  main.inert=false
+  login(expired?'30분 동안 사용하지 않아 로그아웃되었습니다.':'')
+ }
+})
+db.auth.getSession().then(({data:{session}})=>{
+ if(!session)return login(location.search.includes('error')?'Google 로그인을 완료하지 못했습니다.':'')
+ startIdle(session)
+ if(!expired)load()
+})
